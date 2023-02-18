@@ -1,36 +1,45 @@
 Okay, so we have code that can consume the SysML model and the deserialized SysML model. Now what?
 
 # Transpile!
-Now, we tie it all together, referring back to the `MtconnectTranspiler` using the `XmiTranspiler`. But, first we should prepare a few options.
+Now, we tie it all together, referring back to the `MtconnectTranspiler` using the `TranspilerDispatcher`. But, first we should prepare a few options.
 
-## TranspilerOptions
-These options mostly provide a setup for the environment for the output.
+## TranspilerDispatcherOptions
+These options mostly focus on providing a means of constructing the `XmiDeserializer`. The `XmiDeserializer` can be constructed two ways:
+ 1. `FromFile`: Provide a reference to the filepath to create a `XmlDocument`.
+ 2. `FromXml`: Provide raw XML to create a `XmlDocument`.
+
+### FromFileOptions
+This implementation of `TranspilerDispatcherOptions` allows you to specify the `Filepath` from which the `XmiDeserializer` should be constructed, using the `XmiDeserializer.FromFile` method.
+
+### FromGitHubOptions
+This is a unique implementation of `TranspilerDispatcherOptions` that allows you to specify the [Release Tag](https://github.com/mtconnect/mtconnect_sysml_model/tags) of the release you wish to reference and download the `Model.xml` from GitHub. By default, if `latest` is referenced, then the `Model.xml` will be dynamically downloaded based on whichever Release is tagged as *Latest* on GitHub.
+
+## TranspilerDispatcher
+The real work starts with the `TranspilerDispatcher` which is capable of deserializing the provided SysML model and triggering the `ITranspilerSink.Transpile` method.
 
 ```c#
-const string projectPath = "C:\MTConnectTranspiler\transpiled"; // just an example path
+// Uses Microsoft.Extensions.Logging for the LoggerFactory and ILogger
+// Uses the Consoul library for color formatting
+var logger = LoggerFactory.Create((o) => o.AddConsoulLogger()).CreateLogger<TranspilerDispatcher>();
 
-var options = new TranspilerOptions();
-// You can technically transpile multiple things in one run. It's all going to use the same version of the SysML model
-// Note: Transpiler is the implemented type of ITranspilerSink
-options.Transpilers.Add(new Transpiler(System.IO.Path.Combine(projectPath, "CSharp"));
-```
-
-## XmiTranspiler
-The real work starts with the `XmiTranspiler` which is capable of deserializing the provided SysML model and triggering the `ITranspilerSink.Transpile` method.
-
-```c#
-// ... create options
-
-// Get a reference to a Release of the SysML model on GitHub
-var gitUrl = MtconnectTranspiler.Contracts.MTConnectHelper.BuildModelUri(MtconnectTranspiler.Contracts.MTConnectVersions.v2_1);
+var options = new FromGitHubOptions() { GitHubRelease = "latest" };
 
 using (var cancellationSource = new CancellationTokenSource())
-using (var transpiler = new XmiTranspiler(options)
+using (var dispatcher = new TranspilerDispatcher(options, logger))
 {
-  var task = transpiler.TranspileAsync(gitUrl, cancellationSource.Token);
+  dispatcher.AddSink(new Transpiler()); // This references the ITranspilerSink we made earlier
 
-  // Idk, twiddle your thumbs while the Task completes?
+  var task = Task.Run(() => dispatcher.TranspileAsync(cancellationSource.Token)).ContinueWith((t) => cancellationSource.Cancel());
+
+  // We'll leverage Consoul to help make this pretty. The ContinueWith above helps make sure the Consoul.Wait goes away when the task is done.
+  Consoul.Wait(cancellationToken: cancellationSource.Token);
+
+  if (task.IsCompletedSuccessfully) {
+    Consoul.Write("Success!", ConsoleColor.Green);
+  } else {
+    Consoul.Write("Aborted!", ConsoleColor.Red);
+  }
 }
 ```
 
-In the case of the C# Transpiler sink, all of the `.cs` files would be created in the `C:\MTConnectTranspiler\transpiled\CSharp\` folder. However, it's up to the implementation of `ITranspilerSink`.
+It's not required to use the `TranspilerDispatcher`, but it can make it easier than sourcing the `XmiDeserializer` yourself and it allows you to handle more than one sink from the same source.
