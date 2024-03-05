@@ -1,37 +1,40 @@
-Okay, so we have code that can consume the SysML model and the deserialized SysML model. Now what?
+# Running the Transpiler
 
-# Transpile!
-Now, we tie it all together, referring back to the `MtconnectTranspiler` using the `TranspilerDispatcher`. But, first we should prepare a few options.
+With the code in place to consume and deserialize the SysML model, the next step is to execute the transpilation process. This involves utilizing the `TranspilerDispatcher`, which orchestrates deserializing the SysML model and invoking the transpilation through your `ITranspilerSink` implementations.
 
-## TranspilerDispatcherOptions
-These options mostly focus on providing a means of constructing the `XmiDeserializer`. The `XmiDeserializer` can be constructed two ways:
- 1. `FromFile`: Provide a reference to the filepath to create a `XmlDocument`.
- 2. `FromXml`: Provide raw XML to create a `XmlDocument`.
+## Setting up TranspilerDispatcherOptions
 
-### FromFileOptions
-This implementation of `TranspilerDispatcherOptions` allows you to specify the `Filepath` from which the `XmiDeserializer` should be constructed, using the `XmiDeserializer.FromFile` method.
+Before we begin the transpilation, it's necessary to configure options for the `XmiDeserializer`. This component can be initialized in two primary ways:
 
-### FromGitHubOptions
-This is a unique implementation of `TranspilerDispatcherOptions` that allows you to specify the [Release Tag](https://github.com/mtconnect/mtconnect_sysml_model/tags) of the release you wish to reference and download the `Model.xml` from GitHub. By default, if `latest` is referenced, then the `Model.xml` will be dynamically downloaded based on whichever Release is tagged as *Latest* on GitHub.
+### 1. FromFile
 
-## TranspilerDispatcher
-The real work starts with the `TranspilerDispatcher` which is capable of deserializing the provided SysML model and triggering the `ITranspilerSink.Transpile` method.
+The `FromFileOptions` is used when you have a local file containing the SysML model. This option allows you to specify the filepath for the `XmiDeserializer` to construct the `XmlDocument`.
 
-```c#
+### 2. FromGitHub
+
+Alternatively, the `FromGitHubOptions` lets you specify a GitHub [Release Tag](https://github.com/mtconnect/mtconnect_sysml_model/tags) to directly download the `Model.xml` from GitHub. Setting `GitHubRelease` to `latest` will dynamically select the most recent release tagged as *Latest*.
+
+## Executing Transpilation with TranspilerDispatcher
+
+`TranspilerDispatcher` is the key to the transpilation process, managing the deserialization of the SysML model and triggering the `ITranspilerSink.Transpile` method.
+
+Below is an example that includes the use of "Consoul" for enhanced logging and user experience:
+
+```csharp
 // Uses Microsoft.Extensions.Logging for the LoggerFactory and ILogger
-// Uses the Consoul library for color formatting
-var logger = LoggerFactory.Create((o) => o.AddConsoulLogger()).CreateLogger<TranspilerDispatcher>();
+// Retaining the use of the Consoul library for enhanced console output
+var logger = LoggerFactory.Create(builder => builder.AddConsoulLogger()).CreateLogger<TranspilerDispatcher>();
 
 var options = new FromGitHubOptions() { GitHubRelease = "latest" };
 
 using (var cancellationSource = new CancellationTokenSource())
 using (var dispatcher = new TranspilerDispatcher(options, logger))
 {
-  dispatcher.AddSink(new Transpiler()); // This references the ITranspilerSink we made earlier
+  dispatcher.AddSink(new Transpiler()); // Add your ITranspilerSink implementation here
 
   var task = Task.Run(() => dispatcher.TranspileAsync(cancellationSource.Token)).ContinueWith((t) => cancellationSource.Cancel());
 
-  // We'll leverage Consoul to help make this pretty. The ContinueWith above helps make sure the Consoul.Wait goes away when the task is done.
+  // Leveraging Consoul to enhance console output. The ContinueWith above ensures that the Consoul.Wait indication is dismissed once the task completes.
   Consoul.Wait(cancellationToken: cancellationSource.Token);
 
   if (task.IsCompletedSuccessfully) {
@@ -42,4 +45,10 @@ using (var dispatcher = new TranspilerDispatcher(options, logger))
 }
 ```
 
-It's not required to use the `TranspilerDispatcher`, but it can make it easier than sourcing the `XmiDeserializer` yourself and it allows you to handle more than one sink from the same source.
+This code snippet demonstrates how to use the `TranspilerDispatcher` alongside the "Consoul" library to visually enhance the console output during the transpilation process. By integrating "Consoul", developers can provide a more engaging and informative console experience, especially useful for long-running operations or to highlight the success or failure of the transpilation process.
+
+### Utilizing TranspilerDispatcher
+
+Using the `TranspilerDispatcher` is recommended for its convenience in sourcing the `XmiDeserializer` and its capability to manage multiple sinks from the same source model. This approach simplifies the overall process, allowing you to focus on the custom logic within your `ITranspilerSink` implementations.
+
+By following the outlined steps and incorporating the "Consoul" library for improved console interactions, you'll be well-equipped to execute the transpilation process, transforming SysML models into the formats needed for your projects.
