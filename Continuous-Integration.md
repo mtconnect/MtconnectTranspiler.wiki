@@ -1,25 +1,34 @@
-One of the primary goals of implementing the MtconnectTranspiler is to provide more flexibility in building CI workflows. This page will try to provide examples on how to potentially automate the development of your libraries.
+# Continuous Integration
 
-Firstly, there is currently (as of early 2023) no additional Webhooks associated with the MTConnect Standard release process. Only recently has the model begun publishing Releases here on GitHub. For now, the use of Tags and Releases are the recommended means of triggering automations.
+The integration of the MtconnectTranspiler into continuous integration (CI) workflows aims to enhance flexibility and automation in library development. This page provides guidance on automating the development of your libraries in response to updates in the MTConnect Standard.
 
-## Scheduled Workflows
-One way of triggering your own workflows from the Release of `mtconnect/mtconnect_sysml_model` is to create a Scheduled workflow to run periodically and compare the Release Tag from the `mtconnect/mtconnect_sysml_model` repository against your own project(s).
+## Leveraging MTConnect Standard Releases
 
-For example, the [MtconnectCore](https://github.com/TrueAnalyticsSolutions/MtconnectCore) repository uses this method. However, the `MtconnectCore` repository maintains semantic versioning that mirrors that of the MTConnect Standard. So, it is quite simple to compare whether or not the `mtconnect_sysml_model` version is greater than the local repository.
+As of early 2023, the MTConnect Standard's release process does not include Webhooks. The standard has only recently started publishing Releases on GitHub, making Tags and Releases the recommended triggers for automation.
 
-In this case, if the semantic version is higher in the `mtconnect_sysml_model` repository, a transpilation workflow can be triggered.
+### Scheduled Workflows
 
-## Transpiling from a workflow
-For most CI implementations, there are several steps to recognize:
- 1. Build your environment (likely Windows, since this is a .NET Core solution)
- 2. Add NuGet Source (since `MtconnectTranspiler` is hosted on GitHub Packages registry)
- 3. Build your solution
- 4. Run the transpiler
- 5. Track your changes and use git to update your repo
+A practical approach for initiating workflows in response to the `mtconnect/mtconnect_sysml_model` release is to establish a Scheduled workflow. This workflow periodically checks the latest Release Tag from the `mtconnect/mtconnect_sysml_model` repository against your project's version.
 
-Here's a rough boilerplate to help you get started:
+For instance, the [MtconnectCore](https://github.com/TrueAnalyticsSolutions/MtconnectCore) repository adopts this strategy. Given that `MtconnectCore` aligns its semantic versioning with the MTConnect Standard, comparing the versions to determine if the `mtconnect_sysml_model` version is newer becomes straightforward.
 
-```yml
+Should the `mtconnect_sysml_model` repository have a higher semantic version, this can automatically trigger a transpilation workflow within your project.
+
+## Implementing a Transpilation Workflow
+
+Implementing a CI workflow typically involves several key steps:
+
+1. **Environment Setup**: Configure your build environment, often Windows for .NET Core solutions.
+2. **NuGet Source Addition**: Since the `MtconnectTranspiler` may be hosted on the GitHub Packages registry, add it as a NuGet source.
+3. **Solution Build**: Build your solution using the appropriate tools and configurations.
+4. **Transpiler Execution**: Run the transpiler to generate or update code based on the SysML model.
+5. **Change Management**: Track the generated changes and use Git to update your repository accordingly.
+
+### Workflow Boilerplate Example
+
+Below is a basic YAML configuration to get started with a GitHub Actions workflow for transpilation:
+
+```yaml
 name: Transpile from SysML
 
 on:
@@ -29,38 +38,30 @@ jobs:
   build-and-generate:
     runs-on: windows-latest
     steps:
-    - uses: actions/checkout@v2
-
-    - name: Setup .NET Core
-      uses: actions/setup-dotnet@v1
-      with:
-        dotnet-version: '7.0.x'
-
-    - name: Add NuGet source
-      run: |
-        nuget sources add -name "GitHub Packages (MTConnect)" -source "https://nuget.pkg.github.com/mtconnect/index.json" -username ${{ github.actor }} -password ${{ secrets.GITHUB_TOKEN }}
-
-    - name: Build solution
-      run: dotnet build "*.sln" --configuration Release
-
-    # Run your Transpiler implementation like you would an EXE from the command line
-    # Ideally, your implementation would generate and/or update files within the repository that would be tracked during the workflow
-    - name: Run transpiler
-      run: */bin/Release/net6.0/*.exe "param1" "param2"
-      id: transpiler
-
-    - name: Create Pull Request
-      uses: peter-evans/create-pull-request@v4
-      with:
-        token: ${{ secrets.GITHUB_TOKEN }}
-        branch: develop/generated # Change the branch to whatever makes sense to you
-        base: master              # I'm assuming you want to PR your changes here onto the master branch
-        commit-message: "Transpiled SysML model"
-        committer: GitHub Action <action@github.com>
-        title: "Continuous Integration"
-        body: "This pull request is automatically generated by a GitHub Action. Changes are based on the `MtconnectTranspiler.Sinks.*` implementation."
-        draft: true               # It's recommended that your create a draft PR for something like this and have a human do a sweep.
-        delete-branch: true       # No sense keeping this branch lying around
+      - uses: actions/checkout@v2
+      - name: Setup .NET Core
+        uses: actions/setup-dotnet@v1
+        with:
+          dotnet-version: '7.0.x'
+      - name: Add NuGet source
+        run: |
+          nuget sources add -name "GitHub Packages (MTConnect)" -source "https://nuget.pkg.github.com/mtconnect/index.json" -username ${{ github.actor }} -password ${{ secrets.GITHUB_TOKEN }}
+      - name: Build solution
+        run: dotnet build "*.sln" --configuration Release
+      - name: Run transpiler
+        run: */bin/Release/net6.0/*.exe "param1" "param2"
+      - name: Create Pull Request
+        uses: peter-evans/create-pull-request@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          branch: develop/generated
+          base: master
+          commit-message: "Transpiled SysML model"
+          committer: GitHub Action <action@github.com>
+          title: "Continuous Integration"
+          body: "This pull request is automatically generated by a GitHub Action. Changes are based on the `MtconnectTranspiler.Sinks.*` implementation."
+          draft: true
+          delete-branch: true
 ```
 
-A great example of this is in the [MtconnectCore](https://github.com/TrueAnalyticsSolutions/MtconnectCore) workflow. The `MtconnectCore` repository includes a project that has a `ITranspilerSink` implementation as a Console application. The application takes up-to 2 arguments including the destination directory for all of the C# files and an optional reference to the XML representing the SysML model.
+This example demonstrates a workflow dispatch that builds the environment, adds the necessary NuGet source, builds the solution, runs the transpiler, and then creates a pull request with the changes. The `MtconnectCore` repository showcases an excellent implementation of this workflow, utilizing a `ITranspilerSink` implementation in a console application that accepts up to two arguments: the destination directory for the C# files and an optional reference to the XML representing the SysML model.
